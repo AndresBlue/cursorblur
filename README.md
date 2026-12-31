@@ -13,25 +13,27 @@ At rest you see the normal Windows cursor, untouched. While the mouse moves, tha
 - **Out of the way.** Nothing is drawn at rest. The effect turns off in full-screen apps, when a window locks the mouse inside it, and over system panels it cannot draw above (Start, search, notifications, quick settings).
 - If the program is killed, Windows brings the cursor back on the next mouse movement (or, while something captures the screen, the next time its shape changes).
 
+## Install
+
+Download `CursorBlur-<version>-setup.exe` from [Releases](https://github.com/AndresBlue/cursorblur/releases) and run it. It needs 64-bit Windows 10 (1703 or later) or Windows 11, with Direct3D 11. There is also a portable zip: run `cursorblur.exe`, no installation needed.
+
+The files aren't signed by a known publisher, so Windows may warn before running them: **More info**, then **Run anyway**.
+
+Quit with **Ctrl+Alt+Shift+Q**. Uninstall it from Windows Settings, like any app.
+
+### Over the Start menu and other system panels
+
+Windows keeps the Start menu, notifications and other system panels above every normal window, so over them you get the plain cursor. The installer has an option, off by default, to blur there too.
+
+Windows only lets signed programs do that (UIAccess). With the option on, the installer signs `cursorblur.exe` with a certificate created on the spot. Only your PC trusts that certificate, and its private key is destroyed right after signing. Uninstalling removes it.
+
 ## Build
 
 ```
 gcc -O2 -s -mwindows cursorblur.c -o cursorblur.exe -ld3d11 -ldxgi -ldcomp -ldwmapi -lgdi32 -luser32
 ```
 
-Needs mingw-w64 to build, and Windows 10 or later with Direct3D 11 to run.
-
-## Use
-
-Run `cursorblur.exe`. Quit with **Ctrl+Alt+Shift+Q**. To start it with Windows, put it in `shell:startup`.
-
-Run like that, it can't draw above the Start menu, notifications and other system panels: Windows keeps those above every normal window, so over them you get the plain cursor. To blur there too, install it with:
-
-```
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
-
-That asks for administrator rights, copies the program to Program Files and signs it with a certificate created on the spot, which is what Windows requires to let a program draw above the system (UIAccess). Only your PC trusts that certificate, and its private key is destroyed right after signing. `install.ps1 -Uninstall` undoes everything.
+Needs mingw-w64. `package.ps1` also builds the installer and the zip, in `dist`; it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ## Tune
 
@@ -41,3 +43,7 @@ At the top of `cursorblur.c`: `TAIL_MS` (how long the blur is), `GAIN` (how brig
 
 - The drawn cursor runs about 6 ms plus one or two refreshes behind the real one. Clicks are not affected.
 - Tested at 100% display scaling and in SDR.
+
+## License
+
+Copyright 2026 AndresBlue. [Apache 2.0](LICENSE).
