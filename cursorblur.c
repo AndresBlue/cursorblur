@@ -82,8 +82,8 @@ static void push(Samp s) {
 // Smoothed path at T, T-DT, T-2DT... (n points). A report covers the motion since the previous one, so the cursor
 // glides during the last `report` ms before each sample and stands still otherwise.
 static int path(double T, Pt *g, int n) {
-    static __thread float x[NK + 2 * PAD], y[NK + 2 * PAD], cx[NK + 2 * PAD + 1], cy[NK + 2 * PAD + 1];
-    static __thread short id[NK + 2 * PAD];
+    float x[NK + 2 * PAD], y[NK + 2 * PAD], cx[NK + 2 * PAD + 1], cy[NK + 2 * PAD + 1];
+    short id[NK + 2 * PAD];
     int m = n + 2 * PAD, hb = (int)(SMOOTH_MS / 4 / DT);
     double R = report;
     AcquireSRWLockShared(&ringLock);
@@ -119,7 +119,7 @@ static int path(double T, Pt *g, int n) {
 static void make_kernel(Mon *m) {
     enum { F = 8 }; double d = DT / F; int wide = (int)(m->period / d + .5), soft = (int)(fmin(m->period, 3) / d + .5), nt = (int)(TAIL_MS / d), n = nt + wide + soft;
     if (n > NK * F) n = NK * F;
-    static __thread double a[NK * F + 1], c[NK * F + 2]; double sum = 0;
+    double a[NK * F + 1], c[NK * F + 2]; double sum = 0;
     for (int i = 0; i <= n; i++) { double u = 1 - (double)i / nt; a[i] = i < nt ? u * u * u : 0; }
     for (int pass = 0; pass < 2; pass++) {
         int box = pass ? soft : wide; c[0] = 0; for (int i = 0; i <= n; i++) c[i + 1] = c[i] + a[i];
@@ -325,7 +325,7 @@ typedef struct { Inst in[NI]; Run run[NSPR]; int n, runs, has[2]; RECT box; } Fr
 
 // The frame that shows the cursor at time T: copies of its shape along the recent path, weighted by the shutter curve.
 static void build(const Mon *m, double T, Frame *f) {
-    static __thread Pt g[NK]; LONG w = m->r.right - m->r.left, h = m->r.bottom - m->r.top;
+    Pt g[NK]; LONG w = m->r.right - m->r.left, h = m->r.bottom - m->r.top;
     f->n = f->runs = f->has[0] = f->has[1] = 0; f->box = (RECT){w, h, 0, 0};
     if (!path(T, g, m->nk + 1)) return;
     for (int j = 0; j < m->nk; j++) {
