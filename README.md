@@ -11,7 +11,7 @@ At rest you see the normal Windows cursor, untouched. While the mouse moves, tha
 - **No hooks.** The cursor is polled about every 0.5 ms, and only while it moves. At rest the program sleeps until Windows reports a movement.
 - **True inversion.** Cursors that invert what's under them, like the text I-beam, really do it, also while blurred.
 - **Out of the way.** Nothing is drawn at rest. The effect turns off in full-screen apps, when a window locks the mouse inside it, and over system panels it cannot draw above (Start, search, notifications, quick settings).
-- If the program is killed, Windows brings the cursor back on the next mouse movement (or, while something captures the screen, the next time its shape changes).
+- If the program fails or is killed, it starts again by itself. Meanwhile, Windows brings the cursor back on the next mouse movement (or, while something captures the screen, the next time its shape changes).
 
 ## Install
 

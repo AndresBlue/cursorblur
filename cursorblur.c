@@ -8,6 +8,8 @@
 //                    distance in the past, so consecutive frames tile exactly, whatever the refresh rate.
 //   main thread      decides who draws the cursor (Windows or us) and keeps the overlay above other windows.
 //
+// All that is a second process ("cursorblur.exe run"). The one you start only starts it again if it fails.
+//
 // Build: gcc -O2 -s -mwindows cursorblur.c -o cursorblur.exe -ld3d11 -ldxgi -ldcomp -ldwmapi -lgdi32 -luser32
 // Quit:  Ctrl+Alt+Shift+Q
 #define INITGUID
@@ -498,9 +500,21 @@ static void windows_cursor(int show) { // Windows undoes this by itself if we di
     if (GetCursorPos(&p)) SetCursorPos(p.x, p.y);
 }
 
-static void restart(void) { // new display layout or lost GPU: start over
-    char me[MAX_PATH]; GetModuleFileNameA(NULL, me, MAX_PATH); windows_cursor(1);
-    ShellExecuteA(NULL, NULL, me, "restart", NULL, SW_SHOWNORMAL); ExitProcess(0);
+#define START_OVER 2 // exit code
+static void restart(void) { windows_cursor(1); ExitProcess(START_OVER); } // new display layout or lost GPU
+
+static int keep_running(void) { // until it is closed on purpose
+    static WCHAR me[32768]; GetModuleFileNameW(NULL, me, 32768); DWORD wait = 500;
+    MSG m; PostThreadMessageA(GetCurrentThreadId(), WM_NULL, 0, 0); GetMessageA(&m, NULL, 0, 0); // we have started: no busy cursor
+    for (;;) {
+        SHELLEXECUTEINFOW e = {.cbSize = sizeof e, .fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI, .lpFile = me, .lpParameters = L"run", .nShow = SW_SHOWNORMAL};
+        DWORD code = 1; double t = now(); // CreateProcess can't start a program with UIAccess
+        if (ShellExecuteExW(&e) && e.hProcess) { WaitForSingleObject(e.hProcess, INFINITE); GetExitCodeProcess(e.hProcess, &code); CloseHandle(e.hProcess); }
+        if (!code || GetSystemMetrics(SM_SHUTTINGDOWN)) return 0;
+        if (code == START_OVER) continue;
+        wait = now() - t > 60000 ? 1000 : min(wait * 2, 30000); // it fails as soon as it starts: try less and less often
+        Sleep(wait); // at least a second, so that ending both processes at once works
+    }
 }
 
 static void CALLBACK on_event(HWINEVENTHOOK h, DWORD e, HWND w, LONG obj, LONG ch, DWORD tid, DWORD t) {} // only wakes the main loop
@@ -517,14 +531,17 @@ static void selftest(void) {
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     LARGE_INTEGER f; QueryPerformanceFrequency(&f); qfreq = (double)f.QuadPart; selftest();
-    HANDLE mx = CreateMutexA(NULL, FALSE, "cursorblur-single-instance"); // a restarted copy waits for the old one to leave
-    if (!mx || WaitForSingleObject(mx, strstr(cmd, "restart") ? 5000 : 0) == WAIT_TIMEOUT) return 0; // no handle: the running one is the installed copy, out of our reach
+    if (!strstr(cmd, "run")) {
+        HANDLE mx = CreateMutexA(NULL, FALSE, "cursorblur-single-instance");
+        if (!mx || WaitForSingleObject(mx, 0) == WAIT_TIMEOUT) return 0; // no handle: the running one is the installed copy, out of our reach
+        return keep_running();
+    }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     HMODULE mag = LoadLibraryA("magnification.dll"), u32 = GetModuleHandleA("user32");
     BOOL (WINAPI *magInit)(void) = (void *)GetProcAddress(mag, "MagInitialize"); pMagShow = (void *)GetProcAddress(mag, "MagShowSystemCursor");
     pBand = (Band_t)GetProcAddress(u32, "GetWindowBand"); pFrameInfo = (FrameInfo_t)GetProcAddress(u32, "GetCursorFrameInfo");
     InitializeCriticalSection(&gpu); active = CreateEventA(NULL, TRUE, FALSE, NULL); kick = CreateEventA(NULL, FALSE, FALSE, NULL);
-    if (!magInit || !pMagShow || !magInit() || !gpu_init()) { MessageBoxA(NULL, "cursorblur needs Direct3D 11 and Windows 10 or later.", "cursorblur", MB_ICONERROR); return 1; }
+    if (!magInit || !pMagShow || !magInit() || !gpu_init()) { MessageBoxA(NULL, "cursorblur needs Direct3D 11 and Windows 10 or later.", "cursorblur", MB_ICONERROR); return 0; }
     monitors_init(hi);
     RegisterHotKey(NULL, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'Q');
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
